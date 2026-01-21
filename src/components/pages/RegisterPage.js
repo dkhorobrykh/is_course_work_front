@@ -1,23 +1,49 @@
-import React, { useContext, useState } from 'react';
+import React, {useContext, useEffect, useState} from 'react';
 import { Button, Container, TextField, Box } from "@mui/material";
 import { AuthContext } from "../../context/AuthContext";
 import {DateField, DesktopDatePicker, LocalizationProvider} from '@mui/x-date-pickers';
 import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
+import keycloak from "../../config/keycloak";
+import api from "../../api/UseAxiosErrorInterceptor";
 
 const RegisterPage = ({ setActiveComponent }) => {
-    const { register } = useContext(AuthContext);
-    const [username, setUsername] = useState("");
-    const [password, setPassword] = useState('');
+    const { setUser, authenticated, user } = useContext(AuthContext);
+    const [keycloakId, setKeycloakId] = useState('');
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [surname, setSurname] = useState('');
     const [email, setEmail] = useState('');
     const [dateOfBirth, setDateOfBirth] = useState(null);
 
+    useEffect(() => {
+        const sub = keycloak.tokenParsed?.sub;
+        if (sub) {
+            setKeycloakId(sub);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (user) {
+            setActiveComponent("main");
+        }
+    }, [user]);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
-        const res = await register(username, password, firstName, lastName, surname, dateOfBirth, email);
-        if (res != null) setActiveComponent("main");
+
+        await api.post("/authorization/register", {
+            keycloakId,
+            "login": keycloakId,
+            firstName,
+            lastName,
+            surname,
+            email,
+            dateOfBirth
+        });
+
+        setUser(null);
+        await keycloak.login({ redirectUri: window.location.origin });
+        setActiveComponent("main");
     };
 
     return (
@@ -33,21 +59,11 @@ const RegisterPage = ({ setActiveComponent }) => {
             >
                 <form onSubmit={handleSubmit} style={{ width: '100%' }}>
                     <TextField
-                        label="Username"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
+                        label="Keycloak ID"
+                        value={keycloakId}
                         fullWidth
                         margin="normal"
-                        required
-                    />
-                    <TextField
-                        label="Password"
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        fullWidth
-                        margin="normal"
-                        required
+                        disabled
                     />
                     <TextField
                         label="First name"

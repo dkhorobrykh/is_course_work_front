@@ -1,93 +1,29 @@
-import axios from 'axios';
-import {createContext, useCallback, useContext, useEffect, useState} from "react";
-import {BASE_API_URL} from "../config/config";
+import { createContext, useEffect, useState } from "react";
+import keycloak from "../config/keycloak";
 import api from "../api/UseAxiosErrorInterceptor";
-import {ErrorContext} from "./ErrorContext";
 
 export const AuthContext = createContext();
 
-export const AuthProvider = ({children}) => {
-    const [token, setToken] = useState(localStorage.getItem('jwtToken') || null);
+export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
-    const {setError, setSuccess} = useContext(ErrorContext);
+    const [authenticated, setAuthenticated] = useState(false);
 
-    const fetchUserInfo = useCallback(async ({needToLogging}) => {
+    const fetchUserInfo = async () => {
         try {
-            const response = await axios.get(`${BASE_API_URL}/user`);
-            setUser(response.data);
-            if (needToLogging) setSuccess({message: "User data has been successfully received"});
-
+            const { data } = await api.get("/user");
+            setUser(data);
             return true;
-
-        } catch (error) {
-            setError(error.response.data);
-            console.error('Ошибка получения данных пользователя:', error);
-        }
-
-        return false;
-    }, [setError, setSuccess]);
-
-    useEffect(() => {
-        const storedToken = localStorage.getItem('jwtToken');
-        if (storedToken) {
-            setToken(storedToken);
-            axios.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
-            fetchUserInfo({needToLogging: true});
-        }
-    }, [fetchUserInfo]);
-
-    useEffect(() => {
-        if (token) {
-            localStorage.setItem('jwtToken', token);
-        } else {
-            localStorage.removeItem('jwtToken');
-        }
-    }, [token]);
-
-    useEffect(() => {
-        if (!token) return;
-        const intervalId = setInterval(() => {
-            fetchUserInfo({needToLogging: false});
-        }, 5000);
-
-        return () => clearInterval(intervalId);
-    }, [token, fetchUserInfo]);
-
-    useEffect(() => {
-        if (token) {
-            api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-            fetchUserInfo({needToLogging: true});
-        }
-    }, [fetchUserInfo, token]);
-
-    const login = async (username, password) => {
-        try {
-            const response = await axios.post(`${BASE_API_URL}/authorization/confirm`, {login: username, password: password});
-            const token = response.data['accessToken'];
-
-            if (token) {
-                setToken(token);
-                localStorage.setItem('jwtToken', token);
-                axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-
-                setSuccess({message: "Authorization is successful!"});
-
-                return true;
-            } else {
-                console.error("С бэка при авторизации не пришел jwt Токен");
-                setError({message: "Server error. Try again later."});
+        } catch (e) {
+            if (e.response?.status === 404) {
+                return false;
             }
-        } catch (error) {
-            setError(error.response.data);
-            console.error('Ошибка при логине:', error);
+            throw e;
         }
-
-        return false;
     };
 
-    const register = async (username, password, firstName, lastName, surname, dateOfBirth, email) => {
+    const register = async (username, password, firstName, lastName, surname, dateOfBirth, email, keycloakId) => {
         try {
-            const response = await axios.post(`${BASE_API_URL}/authorization/register`, {login: username, password: password, firstName, lastName, surname, dateOfBirth, email});
+            const response = await axios.post(`${BASE_API_URL}/authorization/register`, {login: username, password: password, firstName, lastName, surname, dateOfBirth, email, keycloakId});
             setSuccess({message: `User registered: ${firstName} ${lastName}. Please log in.`});
             return response;
         } catch (error) {
@@ -103,37 +39,42 @@ export const AuthProvider = ({children}) => {
         return null;
     };
 
-    const logout = () => {
-        setToken(null);
-        setUser(null);
-        localStorage.removeItem('jwtToken');
-        delete axios.defaults.headers.common['Authorization'];
-
-        setSuccess({message: "Logout is successful!"});
+    const login = async () => {
+        try {
+            await keycloak.login(); // откроет Keycloak логин
+            setAuthenticated(true);
+            await fetchUserInfo();
+        } catch (e) {
+            console.error("Login failed", e);
+        }
     };
 
-    // const refreshAuthToken = async () => {
-    //     try {
-    //         const response = await axios.post(`${BASE_API_URL}/auth/refresh-token`);
-    //         const {token} = response.data;
-    //
-    //         if (token) {
-    //             setToken(token);
-    //             localStorage.setItem('jwtToken', token);
-    //             axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-    //         } else {
-    //             logout();
-    //         }
-    //     } catch (error) {
-    //         console.error('Ошибка обновления токена:', error);
-    //         logout();
-    //         throw error;
-    //     }
-    // };
+    const logout = () => {
+        keycloak.logout({ redirectUri: window.location.origin });
+        setUser(null);
+        setAuthenticated(false);
+    };
+
+
+    // если пользователь уже залогинен (refresh страницы)
+    useEffect(() => {
+        if (keycloak.authenticated) {
+            setAuthenticated(true);
+            fetchUserInfo();
+        }
+    }, []);
+
+    // прокидываем token для API
+    useEffect(() => {
+        if (authenticated && keycloak.token) {
+            api.defaults.headers.common["Authorization"] = `Bearer ${keycloak.token}`;
+            fetchUserInfo();
+        }
+    }, [authenticated]);
 
     return (
-        <AuthContext.Provider value={{user, token, login, register, logout}}>
+        <AuthContext.Provider value={{ user, login, logout, register, authenticated, setUser }}>
             {children}
         </AuthContext.Provider>
-    )
-}
+    );
+};

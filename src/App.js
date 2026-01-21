@@ -5,7 +5,6 @@ import LoginPage from "./components/pages/LoginPage";
 import RegisterPage from "./components/pages/RegisterPage";
 import Header from "./components/Header";
 import {ErrorContext} from "./context/ErrorContext";
-import {setupInterceptors} from "./api/UseAxiosErrorInterceptor";
 import FlightsPage from "./components/pages/FlightsPage";
 import MainPage from "./components/pages/MainPage";
 import SchedulePage from "./components/pages/SchedulePage";
@@ -23,11 +22,11 @@ import BookedFlightsPage from "./components/pages/BookedFlightsPage";
 import InsuranceProgramPage from "./components/pages/InsuranceProgramPage";
 
 function App() {
-    const {setError, setSuccess} = useContext(ErrorContext);
+    // const {setError, setSuccess} = useContext(ErrorContext);
 
-    useEffect(() => {
-        setupInterceptors(setError);
-    }, [setError]);
+    // useEffect(() => {
+    //     setupInterceptors(setError);
+    // }, [setError]);
 
     const [activeComponent, setActiveComponent] = useState("main");
     const {user, logout} = useContext(AuthContext);

@@ -1,4 +1,4 @@
-import {useContext, useState} from "react";
+import {useContext, useEffect, useState} from "react";
 import {AppBar, Button, Menu, MenuItem, Toolbar, Typography} from "@mui/material";
 import MenuOpenIcon from '@mui/icons-material/MenuOpen';
 import LogoutIcon from '@mui/icons-material/Logout';
@@ -9,9 +9,11 @@ import AddIcon from "@mui/icons-material/Add";
 import {AuthContext} from "../context/AuthContext";
 import {ErrorContext} from "../context/ErrorContext";
 
-const Header = ({onLoginOpen, onRegisterOpen, user, logout, setActiveComponent}) => {
+const Header = ({onLoginOpen_ignored, onRegisterOpen, user_ignored, logout_ignored, setActiveComponent}) => {
     const [anchorEl, setAnchorEl] = useState(null);
     const {setError, setSuccess} = useContext(ErrorContext);
+
+    const { user, logout, login, authenticated } = useContext(AuthContext);
 
     const handleMenuOpen = (event) => setAnchorEl(event.currentTarget);
     const handleMenuClose = () => setAnchorEl(null);
@@ -93,6 +95,12 @@ const Header = ({onLoginOpen, onRegisterOpen, user, logout, setActiveComponent})
         handleMenuClose();
     }
 
+    useEffect(() => {
+        if (authenticated && user === null) {
+            setActiveComponent("registerPage");
+        }
+    }, [authenticated, user]);
+
     return (<>
             <AppBar position="static" style={{zIndex: 10}}>
                 <Toolbar>
@@ -142,7 +150,7 @@ const Header = ({onLoginOpen, onRegisterOpen, user, logout, setActiveComponent})
                             <Button color="#00ff00" onClick={() => addMoney(user.id, setError, setSuccess)}><AddIcon/></Button>
                             <Button color="inherit" onClick={logout}><LogoutIcon/></Button>
                         </>) : (<>
-                            <Button color="inherit" onClick={onLoginOpen}>Login</Button>
+                            <Button color="inherit" onClick={login}>Login</Button>
                             <Button color="inherit" onClick={onRegisterOpen}>Register</Button>
                         </>)}
                 </Toolbar>
